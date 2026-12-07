@@ -1,57 +1,85 @@
 #!/usr/bin/env python3
 import argparse
+import bisect
 import os
 import random
 import subprocess
 import sys
 import tempfile
 
+MAX_KEY = 4294967295
+
 
 def reference(lines):
-    versions = [[]]
+    # Implementacao ingenua: dicionario de contagens + lista ordenada das chaves distintas.
+    count = {}
+    keys = []
     output = []
-
-    def norm(m):
-        return len(versions) - 1 if (m < 0 or m >= len(versions)) else m
-
     for line in lines:
         p = line.split()
         if not p:
             continue
         if p[0] == "INC":
-            versions.append(sorted(versions[-1] + [int(p[1])]))
+            k = int(p[1])
+            if k in count:
+                count[k] += 1
+            else:
+                count[k] = 1
+                bisect.insort(keys, k)
         elif p[0] == "REM":
-            v = list(versions[-1])
-            if int(p[1]) in v:
-                v.remove(int(p[1]))
-            versions.append(v)
+            k = int(p[1])
+            if k in count:
+                count[k] -= 1
+                if count[k] == 0:
+                    del count[k]
+                    keys.pop(bisect.bisect_left(keys, k))
         elif p[0] == "SUC":
             output.append(line)
-            v = versions[norm(int(p[2]))]
-            s = next((x for x in v if x > int(p[1])), None)
-            output.append("inf" if s is None else str(s))
+            i = bisect.bisect_right(keys, int(p[1]))
+            output.append(str(keys[i]) if i < len(keys) else "inf")
+        elif p[0] == "PRE":
+            output.append(line)
+            i = bisect.bisect_left(keys, int(p[1]))
+            output.append(str(keys[i - 1]) if i > 0 else "-inf")
         elif p[0] == "IMP":
             output.append(line)
-            output.append(", ".join(map(str, versions[norm(int(p[1]))])))
+            output.append(", ".join(str(k) for k in keys for _ in range(count[k])))
     return "\n".join(output) + "\n"
 
 
-def generate(rng, n_ops, key_range):
-    lines, mods = [], 0
-    while mods < n_ops:
-        r = rng.random()
-        if r < 0.55:
-            lines.append(f"INC {rng.randint(0, key_range)}")
-            mods += 1
-        elif r < 0.85:
-            lines.append(f"REM {rng.randint(0, key_range)}")
-            mods += 1
-        elif r < 0.93:
-            lines.append(f"SUC {rng.randint(0, key_range)} {rng.randint(0, mods + 2)}")
-        else:
-            lines.append(f"IMP {rng.randint(0, mods + 2)}")
-    for v in range(0, mods + 1):
-        lines.append(f"IMP {v}")
+def make_key_generator(rng, style):
+    if style == "tiny":
+        return lambda: rng.randint(0, 20)
+    if style == "small":
+        return lambda: rng.randint(0, 1000)
+    if style == "edges":
+        edges = [0, 1, 2, 255, 256, 257, 65535, 65536, 65537, 2**24 - 1, 2**24,
+                 2**31 - 1, 2**31, MAX_KEY - 2, MAX_KEY - 1, MAX_KEY]
+        return lambda: rng.choice(edges)
+    if style == "wide":
+        return lambda: rng.randint(0, MAX_KEY)
+    if style == "clustered":
+        bases = [rng.randint(0, MAX_KEY) for _ in range(5)]
+        return lambda: min(MAX_KEY, max(0, rng.choice(bases) + rng.randint(-40, 40)))
+    # "bytes": chaves que diferem em um unico byte (exercita a tabulacao)
+    base = rng.randint(0, MAX_KEY)
+
+    def gen():
+        b = rng.randint(0, 3)
+        return (base & ~(255 << (8 * b))) | (rng.randint(0, 255) << (8 * b))
+    return gen
+
+
+def generate(rng, n_ops):
+    style = rng.choice(["tiny", "small", "edges", "wide", "clustered", "bytes"])
+    key = make_key_generator(rng, style)
+    weights = rng.choice([(5, 2, 2, 2, 1), (3, 4, 2, 2, 1), (8, 1, 2, 2, 1), (2, 6, 1, 1, 1)])
+    ops = ["INC", "REM", "SUC", "PRE", "IMP"]
+    lines = []
+    for _ in range(n_ops):
+        op = rng.choices(ops, weights)[0]
+        lines.append(op if op == "IMP" else f"{op} {key()}")
+    lines.append("IMP")
     return lines
 
 
@@ -67,9 +95,8 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         for case in range(args.cases):
             rng = random.Random(args.seed * 100003 + case)
-            n_ops = rng.choice([5, 20, 60, 200, 1000])
-            key_range = rng.choice([2, 5, 10, 40, 1000, 65535])
-            lines = generate(rng, n_ops, key_range)
+            n_ops = rng.choice([5, 20, 60, 200, 1000, 4000])
+            lines = generate(rng, n_ops)
             input_text = "\n".join(lines) + "\n"
             expected = reference(lines)
             path = os.path.join(tmp, "input.in")
@@ -78,10 +105,11 @@ def main():
             r = subprocess.run([args.exe, path], capture_output=True, text=True)
             if r.returncode != 0 or r.stdout != expected:
                 failures += 1
-                print(f"FAILED case {case} (ops={n_ops}, range={key_range}, rc={r.returncode})")
+                print(f"FAILED case {case} (ops={n_ops}, rc={r.returncode})")
                 if r.stderr:
                     print(r.stderr[:600])
                 if args.save_failures:
+                    os.makedirs("tests", exist_ok=True)
                     base = os.path.join("tests", f"stress_failure_{args.seed}_{case}")
                     with open(base + ".in", "w", newline="\n") as f:
                         f.write(input_text)
