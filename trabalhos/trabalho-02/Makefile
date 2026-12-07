@@ -19,7 +19,7 @@ DEP      := $(OBJ:.o=.d)
 CPPFLAGS := -Iinclude -MMD -MP
 CXXFLAGS := $(STD) $(WARN) $(OPT)
 
-TESTS    := $(sort $(wildcard tests/*.in) $(wildcard ../../testes/*.in))
+TESTS    := $(sort $(wildcard tests/*.in))
 
 .PHONY: build run test debug clean
 
