@@ -1,7 +1,6 @@
-// main.cpp
-// Le o arquivo de comandos (INC, REM, SUC, PRE, IMP) e executa cada um sobre
-// uma arvore de van Emde Boas de chaves de 32 bits.
-// Uso: ./programa entrada.in      (sem argumento, le da entrada padrao)
+// Reads a command file (INC, REM, SUC, PRE, IMP) and runs each command on a
+// van Emde Boas tree of 32-bit keys.
+// Usage: ./programa input.in   (reads stdin if no argument is given)
 
 #include <cstdint>
 #include <fstream>
@@ -11,68 +10,65 @@
 
 #include "veb.h"
 
-// Tira o '\r' (arquivos com final de linha do Windows) e espacos do fim.
-static void limpar_fim(std::string& linha) {
-    while (!linha.empty() &&
-           (linha.back() == '\r' || linha.back() == ' ' || linha.back() == '\t'))
-        linha.pop_back();
+static void trim_end(std::string& line) {
+    while (!line.empty() &&
+           (line.back() == '\r' || line.back() == ' ' || line.back() == '\t'))
+        line.pop_back();
 }
 
-// Executa uma linha de comando.
-static void executar(Veb* raiz, const std::string& linha, std::ostream& saida) {
-    std::istringstream ss(linha);
-    std::string comando;
-    if (!(ss >> comando)) return;  // linha em branco
+static void execute(Veb* root, const std::string& line, std::ostream& out) {
+    std::istringstream ss(line);
+    std::string command;
+    if (!(ss >> command)) return;
 
-    if (comando == "IMP") {
-        saida << linha << '\n';
-        veb_imprimir(raiz, saida);
+    if (command == "IMP") {
+        out << line << '\n';
+        veb_print(root, out);
         return;
     }
 
-    // os outros comandos tem um numero N (0 .. 4294967295)
     long long n;
     if (!(ss >> n) || n < 0 || n > 4294967295LL) return;
     uint32_t x = (uint32_t)n;
 
-    if (comando == "INC") {
-        veb_inc(raiz, x);
-    } else if (comando == "REM") {
-        veb_rem(raiz, x);
-    } else if (comando == "SUC") {
-        saida << linha << '\n';
+    if (command == "INC") {
+        veb_inc(root, x);
+    } else if (command == "REM") {
+        veb_rem(root, x);
+    } else if (command == "SUC") {
+        out << line << '\n';
         uint32_t r;
-        if (veb_sucessor(raiz, x, r)) saida << r << '\n';
-        else saida << "inf\n";
-    } else if (comando == "PRE") {
-        saida << linha << '\n';
+        if (veb_successor(root, x, r)) out << r << '\n';
+        else out << "inf\n";
+    } else if (command == "PRE") {
+        out << line << '\n';
         uint32_t r;
-        if (veb_predecessor(raiz, x, r)) saida << r << '\n';
-        else saida << "-inf\n";
+        if (veb_predecessor(root, x, r)) out << r << '\n';
+        else out << "-inf\n";
     }
 }
 
 int main(int argc, char* argv[]) {
-    std::ifstream arquivo;
+    std::ifstream file;
     if (argc > 1) {
-        arquivo.open(argv[1]);
-        if (!arquivo) {
-            std::cerr << "Nao foi possivel abrir " << argv[1] << '\n';
+        file.open(argv[1]);
+        if (!file) {
+            std::cerr << "Could not open " << argv[1] << '\n';
             return 1;
         }
     }
-    std::istream& entrada = (argc > 1) ? static_cast<std::istream&>(arquivo) : std::cin;
+    std::istream& in = (argc > 1) ? static_cast<std::istream&>(file) : std::cin;
 
     std::ios::sync_with_stdio(false);
 
-    Veb* raiz = veb_criar(32);  // universo: todas as chaves de 32 bits
+    Veb* root = veb_create(32);
 
-    std::string linha;
-    while (std::getline(entrada, linha)) {
-        limpar_fim(linha);
-        executar(raiz, linha, std::cout);
+    std::string line;
+    while (std::getline(in, line)) {
+        trim_end(line);
+        execute(root, line, std::cout);
     }
 
-    veb_destruir(raiz);
+    veb_destroy(root);
     return 0;
 }

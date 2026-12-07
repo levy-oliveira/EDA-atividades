@@ -11,7 +11,7 @@ MAX_KEY = 4294967295
 
 
 def reference(lines):
-    # Implementacao ingenua: dicionario de contagens + lista ordenada das chaves distintas.
+    # Naive reference: count dict + sorted list of distinct keys.
     count = {}
     keys = []
     output = []
@@ -61,7 +61,7 @@ def make_key_generator(rng, style):
     if style == "clustered":
         bases = [rng.randint(0, MAX_KEY) for _ in range(5)]
         return lambda: min(MAX_KEY, max(0, rng.choice(bases) + rng.randint(-40, 40)))
-    # "bytes": chaves que diferem em um unico byte (exercita a tabulacao)
+    # "bytes": keys differing in a single byte (exercises the tabulation hash)
     base = rng.randint(0, MAX_KEY)
 
     def gen():
