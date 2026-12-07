@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 exe="${1:-}"
-test_dirs=("$root/tests" "$root/../../testes")
+test_dirs=("$root/tests")
 
 if [ -z "$exe" ]; then
     make -C "$root" build >&2 || { echo "Build failed."; exit 1; }

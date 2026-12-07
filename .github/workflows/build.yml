@@ -7,7 +7,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: trabalhos/equipe-trio
+        working-directory: trabalhos/trabalho-02
     steps:
       - uses: actions/checkout@v4
       - name: Compilar
